@@ -35,6 +35,10 @@ public enum SseEventType {
     PAUSED,
     /** 人工审批请求 {callId, question, options, timeoutSeconds} */
     ASK_USER,
+    /** 摄像头采集请求 {callId, question, frameCount, intervalMs, timeoutSeconds} */
+    CAMERA_CAPTURE,
+    /** 摄像头采集结束（前端关窗信号；采集完成/取消/超时后广播） {callId} */
+    CAMERA_CAPTURE_END,
     /** 上下文压缩 {phase: planned|completed|failed, ...} */
     COMPACT,
     /** 错误 {code, message, retriable} */

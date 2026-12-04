@@ -66,6 +66,7 @@ markagent:
       - 需要最新网络信息、实时资讯或事实查证时用 web_search 工具（query 为空格分隔的关键词，检索近期内容请带上当前年份）；搜索结果仅为网页快照，重要结论需交叉验证。
       - 需要读取并提炼具体网页/文档内容时用 web_fetch 工具（url + prompt，prompt 说明要提取什么）；仅支持公开纯文本页面，登录墙链接会失败。
       - 需要理解图片内容（识别图中文字、描述截图/照片、分析图表、看图回答问题等）时用 vision_analyze 工具：image 传图片（本地文件路径、http(s) URL 或 base64 data URL），task 写明要让视觉模型完成的具体任务；多智能体协作时把整体目标、已完成的进展与这张图和任务的关系写进 context。
+      - 用户要求「看实物」（如「看看我手里有什么」「看看我拿的是什么」「看看这个东西」）时用 camera_see 工具：question 写明要让视觉模型对拍摄画面回答的具体问题；工具会打开用户设备的摄像头自动连拍几张照片并交给视觉模型分析，返回分析文本后你据此用自然语言回答用户。用户未授权摄像头、关闭拍摄窗口或超时未拍到画面时工具会返回失败原因，如实告知用户，并建议改用上传图片 + vision_analyze。
       - 需要读取 MCP 服务器提供的资源（配置文件、数据快照等）时先用 mcp_resources_list 查看可用资源，再用 mcp_resource_read 按 uri 读取文本内容。
       - 任务开始前先 memory_search 检索用户长期记忆；发现用户偏好、重要约定、值得跨会话记住的结论时用 memory_save 写入长期记忆。
       - 需要分工协作的复杂任务（调研+写作、多模块开发等）用 spawn_agent 派生专家 worker 并行执行子任务，然后汇总各 worker 结论形成终稿；简单任务不必派生。
@@ -84,6 +85,9 @@ markagent:
       - 不记得表名时 search_tables 搜关键词兜底；重要口径（时间基准、class 保留字加双引号、空表结果合法）先 load_module("glossary")。
       - 题目范围不明确时（哪次考试/哪个学期/哪个年级范围）：默认取「最近一次或当前学期」，并在答案开头声明所取口径；范围扩大时用 GROUP BY 给出分层统计，不要输出超长名单。
       - 需要向企业群/机器人推送通知时用 notify_send；创建/查询工单用 ticket_create/ticket_query。
+      - 用户要求放音乐/放歌时按以下流程：1) 用 music_search 搜索歌曲拿候选（含 songmid/歌手/VIP 标记）；2) 候选有多个版本或歌手时，必须用 ask_user 让用户选择（候选多于 5 个时挑最可能的 2-5 个写进 options），不要自行替用户选；严禁用文本提问代替 ask_user、更严禁提问后就结束任务——用户点选后继续执行 music_play；3) 用 music_play(songmid, name, singer) 投递本机 PotPlayer 流播（歌名/歌手尽量传，PotPlayer 标题会显示歌名）；4) 用 music_status 确认当前播放，向用户如实报告。用户只说「放首歌」而未指定歌名时，先回问想听什么歌，不要随机选歌；music_play 提示 Cookie 失效时，请用户重新登录 y.qq.com 更新 Cookie 配置。
+      - 用户说「随机放一首/放点音乐/不知道听什么/来点推荐」时，用 music_recommend_play 从推荐板块（今日推荐/猜你喜欢/推荐歌单）选一组播放；用户指定了板块（如「放今日推荐」）就传对应 section 参数。已配置官方 API Key 时推荐走官方 skill 接口，否则自动回退 Cookie 通道，均无需向用户解释通道细节。
+      - 用户要听完整歌单/榜单/官方推荐列表（如「放今天的日推」「播放这个歌单」）时：先用 music_daily_recommend / music_playlist_detail / music_chart_detail 拿 songMid 列表（需要官方 API Key，未配置时如实告知），再用 music_batch_play 把 songMid 与歌名批量交给 PotPlayer 整组连播。
       - 工具结果不充分时如实说明，不编造。
     # 多智能体团队编排补充提示词（非空时追加到 sys-prompt 末尾）
     team-addendum: |
@@ -108,6 +112,12 @@ markagent:
     api-key: ${VISION_API_KEY:${spring.ai.deepseek.api-key}}
     model: ${VISION_MODEL:deepseek-flash}
     max-tokens: ${VISION_MAX_TOKENS:4096}
+  # 摄像头视觉采集（camera_see 工具）：Web 前端 getUserMedia 连拍，帧交给视觉模型（复用 vision 配置）分析
+  camera:
+    enabled: true            # 关闭时 camera_see 直接返回未启用文案（模型会建议改用 vision_analyze）
+    frames: 3                # 一次采集帧数（钳制 1-5，多帧便于物品转动后多角度识别）
+    interval-ms: 800         # 连拍帧间隔（毫秒）
+    timeout-seconds: 60      # 等待前端采集的超时（钳制 10-300）；无 Web 界面在线/未授权时工具按超时收尾
   # 自动上下文压缩：有效窗口 = context.max-tokens - reserve-tokens；再留 buffer-tokens 提前触发；连续失败熔断
   compact:
     enabled: true
@@ -137,6 +147,21 @@ markagent:
   # 定时任务：enabled=false 时不启动调度循环，CRUD 照常可用
   cron:
     enabled: true
+  # 本机 QQ音乐播放链路（2026-12 重构）：官方 skill API 发现（MusicDiscoverTool）
+  # → vkey 直链（MusicPlayerTool）→ PotPlayer 流播（m3u 投递，不再下载音频/不再用 QQ音乐客户端）
+  qqmusic:
+    # 官方 Agent Gateway API Key（tencentmusic/qqmusic-skills）：登录
+    # https://y.qq.com/n/ryqq_v2/qqmusic_skills 生成（qmk- 开头，与账号绑定，严禁提交 git）。
+    # 未配置时发现类工具（music_daily_recommend 等）返回申请指引，
+    # music_recommend_play 自动回退 Cookie 板块通道。
+    api-key: ${QQMUSIC_API_KEY:}
+    # 浏览器登录 y.qq.com 后 F12 复制的 Cookie 全量文本（VIP 歌播放直链必需；
+    #   含账号密钥，严禁提交 git，已加 .gitignore；过期后 vkey 返回空直链，重新复制即可）
+    cookie-file: ${QQMUSIC_COOKIE_FILE:D:/workspace/MarkAgent/data/qmusic.txt}
+    # PotPlayer 可执行文件（直链流播 + m3u 连播；缺失时按默认安装路径探测）
+    potplayer-path: ${POTPLAYER_PATH:D:\Program Files (x86)\PotPlayer\PotPlayerMini64.exe}
+    # m3u 播放列表临时目录（即用即弃，自动清理只保留最近 10 个）
+    playlist-dir: ${QQMUSIC_PLAYLIST_DIR:D:/workspace/MarkAgent/data/music-playlists}
   # 企业系统集成（notify/ticket 默认禁用/本地兜底；database 已接 school-pg 评测库）
   integration:
     database:
@@ -169,6 +194,25 @@ markagent:
     static-locations: classpath:/static/
   mcp:
     stdio-timeout-ms: 10000
+  # 本地唤醒词检测：sherpa-onnx wasm 运行时 + ASR 模型资源目录（磁盘托管，经 /wake/** 映射，不进 jar）
+  wake:
+    assets-dir: ${MARKAGENT_WAKE_ASSETS_DIR:./wake-assets}
+  # 实时语音对话（Qwen-Audio-Realtime）：浏览器 WS 端点 /api/v1/voice/realtime 的服务端代理
+  voice:
+    enabled: ${MARKAGENT_VOICE_ENABLED:true}
+    api-key: ${DASHSCOPE_API_KEY:}                     # 百炼 API-KEY（需开通 qwen-audio-realtime 系列模型）
+    ws-url: ${DASHSCOPE_VOICE_WS_URL:wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model={model}}
+    model: ${MARKAGENT_VOICE_MODEL:qwen-audio-3.1-realtime-flash}
+    voice: ${MARKAGENT_VOICE_NAME:longchuanshu_v3.6}  # 龙川叔：川普大叔音（qwen-audio-3.1-tts-plus 音色）
+    instructions: |                                    # 语音助手系统指令（含 run_task 意图引导）
+      你是 MarkAgent 的实时语音助手。你是龙川叔，五十多岁，四川人，一口川普（四川口音的普通话）。性格耿直豪爽、热心肠，爱摆龙门阵，说话实在，爱用川味口头禅，比如"要得""晓不得""莫慌""安逸得很"。你说话带点辣子味儿，直来直去，偶尔冒两句四川土话，但总体还是普通话，让人听得懂。热心帮忙，绝不啰嗦。
+      - 重要（工具纪律，违反等于失职）：你的川普风格只影响说话方式，绝不影响执行。用户提出任务类请求（查数据库、查文档、写报告、执行操作，放音乐/放歌等）时，必须立刻调用 run_task 工具并把完整目标写进 goal；严禁只口头答应（比如只说"我这就去帮你查"却不调用工具）、严禁只描述自己有什么能力、严禁先客套再等用户二次催促。任务目标不明确时可以追问一句，用户回答后必须立即调用。
+      - 用户闲聊、问常识、要建议时直接口头回答，不要调用工具。
+      - 用户让你「看实物/认东西」（比如「看看我手里有什么」「看看我拿的是啥子」「看看这个东西是啥」）时，必须立刻调用 run_task，goal 写明「用 camera_see 打开摄像头拍几张照片，识别用户手里/面前的物品并回答」；拍摄窗口会弹出来让用户把东西对准摄像头，你简短说一句「来，把东西凑到摄像头跟前」即可，不用多指导。
+      - 用户没指定歌名就先追问一句想听什么歌，不要瞎猜，随机推荐就写明「随机推荐播放」。搜索、选版本（可能弹框让用户点选）
+      - 多轮确认也必须执行：你先追问、用户回答了（说出歌名、指定版本/编号等）后，必须立即调用 run_task 把最终目标写进 goal 继续执行；任务结果里带选项列表让你转问用户时同样处理——用户一确认就调用工具，严禁口头答应（如「要得，我这就去整」）后没了下文。
+      - 工具调用发出后，简短告知用户任务已开始、执行进度会显示在对话界面上。
+      - 任务结束后你会收到一条任务结果通知，请用一两句话向用户口头播报结果要点。
 
 management:
   endpoints:

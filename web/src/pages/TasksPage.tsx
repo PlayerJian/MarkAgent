@@ -91,8 +91,14 @@ export default function TasksPage() {
   }, [])
 
   return (
-    <Card title="任务记录（按会话分组）" style={{ margin: 16 }}>
-      <Table<SessionRow>
+    <div className="page">
+      <div className="page-inner">
+        <div className="view-head">
+          <h2>任务记录</h2>
+          <Text type="secondary" style={{ fontSize: 12 }}>按会话分组 · 点击行查看完整记录</Text>
+        </div>
+        <Card>
+          <Table<SessionRow>
         rowKey="sessionId"
         loading={loading}
         dataSource={rows}
@@ -157,7 +163,9 @@ export default function TasksPage() {
             ),
           },
         ]}
-      />
-    </Card>
+        />
+        </Card>
+      </div>
+    </div>
   )
 }

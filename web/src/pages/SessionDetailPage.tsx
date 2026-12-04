@@ -300,19 +300,22 @@ export default function SessionDetailPage() {
   }, [load])
 
   return (
-    <div style={{ margin: 16, maxWidth: 960, marginLeft: 'auto', marginRight: 'auto' }}>
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Space size={12} wrap>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks')}>
-            返回任务列表
-          </Button>
-          <Text strong style={{ fontSize: 16 }}>
-            {session ? session.title : '会话记录'}
-          </Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {tasks.length} 轮对话 · {session ? fmtTime(session.createdAt) : ''}
-          </Text>
-        </Space>
+    <div className="page">
+      <div className="page-inner">
+        <div className="view-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flexWrap: 'wrap' }}>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks')}>
+              返回任务列表
+            </Button>
+            <h2 style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {session ? session.title : '会话记录'}
+            </h2>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {tasks.length} 轮对话 · {session ? fmtTime(session.createdAt) : ''}
+            </Text>
+          </div>
+        </div>
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
 
         {loading && tasks.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>
@@ -321,7 +324,8 @@ export default function SessionDetailPage() {
         ) : (
           tasks.map((t) => <TaskRecordCard key={t.id} task={t} onChanged={load} />)
         )}
-      </Space>
+        </Space>
+      </div>
     </div>
   )
 }

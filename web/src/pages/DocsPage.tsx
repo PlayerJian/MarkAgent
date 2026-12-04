@@ -115,15 +115,18 @@ export default function DocsPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {contextHolder}
-      <Space align="center" style={{ marginBottom: 16 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>文档库</Typography.Title>
-        <Button size="small" icon={<ReloadOutlined />} onClick={refreshLibraries}>刷新</Button>
-        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-          新建文档库
-        </Button>
-      </Space>
+    <div className="page">
+      <div className="page-inner">
+        {contextHolder}
+        <div className="view-head">
+          <h2>文档库</h2>
+          <div className="vh-actions">
+            <Button size="small" icon={<ReloadOutlined />} onClick={refreshLibraries}>刷新</Button>
+            <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              新建文档库
+            </Button>
+          </div>
+        </div>
 
       <Card size="small" title="我的文档库" style={{ marginBottom: 16 }}>
         {libraries.length === 0 ? (
@@ -250,6 +253,7 @@ export default function DocsPage() {
           maxLength={100}
         />
       </Modal>
+      </div>
     </div>
   )
 }

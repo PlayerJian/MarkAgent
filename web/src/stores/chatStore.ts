@@ -54,8 +54,14 @@ interface ChatState extends ReplayState {
   stopTask: () => Promise<void>
   /** 应答待决审批：POST 唤醒 ask_user 工具线程，成功后本地出列 */
   answerAsk: (callId: string, answer: string) => Promise<void>
+  /** 关闭待决审批（弹框 X/遮罩/Esc）：POST decline 中止操作并唤醒工具线程，本地出列 */
+  declineAsk: (callId: string) => Promise<void>
   /** 本地移除待决审批（倒计时归零/服务端已收尾），不影响服务端 */
   dismissAsk: (callId: string) => void
+  /** 关闭摄像头采集（弹框 X/遮罩/Esc/未授权）：POST decline 中止采集并唤醒工具线程，本地出列 */
+  declineCamera: (callId: string) => Promise<void>
+  /** 本地移除摄像头采集请求（采集完成/服务端已收尾），不影响服务端 */
+  dismissCamera: (callId: string) => void
   reset: () => void
   /** @internal 订阅任务流（断线重连用） */
   _subscribe: (taskId: string, afterSeq: number) => void
@@ -91,7 +97,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     abortController?.abort()
     abortController = null
     set({
-      messages: [...get().messages, { id: nextMsgId(), role: 'user', content: goal, reasoning: '', toolCalls: [], streaming: false }],
+      messages: [...get().messages, { id: nextMsgId(), role: 'user', content: goal, reasoning: '', toolCalls: [], streaming: false, ts: Date.now() }],
       plan: null,
       agents: [],
       taskStatus: 'running',
@@ -99,6 +105,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       lastSeq: 0,
       compactNotice: null,
       pendingAsks: [],
+      pendingCaptures: [],
     })
     // 检索来源（二选一互斥）：库问答 libraryId / 单文件 uploadId；会话级绑定由服务端继承
     const source = get().docSource
@@ -138,6 +145,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             running: false,
           })),
           streaming: false,
+          ts: m.createdAt ? Date.parse(m.createdAt) : undefined,
         }))
       set({
         messages,
@@ -150,6 +158,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         lastSeq: 0,
         compactNotice: null,
         pendingAsks: [],
+        pendingCaptures: [],
         // 检索绑定无需回显：服务端按会话级 docLibraryId 自动继承
         docSource: { kind: 'none' },
       })
@@ -207,29 +216,61 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await post(`/tasks/${state.taskId}/stop`)
     // abort 先于 stop 请求，服务端广播的 DONE(CANCELLED) 收不到：本地收尾，把进行中的
     // assistant 消息标记为完成（否则流式占位与工具折叠块会一直停在执行态）。
-    // stop 已联动 cancelPending：待决审批弹框一并清空
+    // stop 已联动 cancelPending：待决审批/摄像头采集弹框一并清空
     set((prev) => ({
       taskStatus: 'cancelled',
       messages: prev.messages.map((m) =>
         m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m,
       ),
       pendingAsks: [],
+      pendingCaptures: [],
     }))
   },
 
   answerAsk: async (callId, answer) => {
     const { taskId } = get()
-    if (!taskId) return
-    try {
-      await post(`/tasks/${taskId}/asks/${callId}/respond`, { answer })
-    } catch {
-      // 400（已应答/已取消）或网络失败：服务端工具线程自行按取消/超时收尾，本地照常出列
+    if (taskId) {
+      try {
+        await post(`/tasks/${taskId}/asks/${callId}/respond`, { answer })
+      } catch {
+        // 400（已应答/已取消）或网络失败：服务端工具线程自行按取消/超时收尾，本地照常出列
+      }
+    }
+    // taskId 缺失（异常态）也照常本地出列：不能让弹框永远关不掉
+    set((prev) => ({ pendingAsks: prev.pendingAsks.filter((a) => a.callId !== callId) }))
+  },
+
+  declineAsk: async (callId) => {
+    const { taskId } = get()
+    if (taskId) {
+      try {
+        await post(`/tasks/${taskId}/asks/${callId}/decline`)
+      } catch {
+        // 404/400（已收尾）或网络失败：服务端工具线程自行按超时收尾，本地照常出列
+      }
     }
     set((prev) => ({ pendingAsks: prev.pendingAsks.filter((a) => a.callId !== callId) }))
   },
 
   dismissAsk: (callId) => {
     set((prev) => ({ pendingAsks: prev.pendingAsks.filter((a) => a.callId !== callId) }))
+  },
+
+  declineCamera: async (callId) => {
+    const { taskId } = get()
+    if (taskId) {
+      try {
+        await post(`/tasks/${taskId}/camera/${callId}/decline`)
+      } catch {
+        // 404/400（已收尾）或网络失败：服务端工具线程自行按取消/超时收尾，本地照常出列
+      }
+    }
+    // taskId 缺失（异常态）也照常本地出列：不能让采集弹框永远关不掉
+    set((prev) => ({ pendingCaptures: prev.pendingCaptures.filter((c) => c.callId !== callId) }))
+  },
+
+  dismissCamera: (callId) => {
+    set((prev) => ({ pendingCaptures: prev.pendingCaptures.filter((c) => c.callId !== callId) }))
   },
 
   // 新对话 = 新会话：清掉 sessionId 与检索来源，下一次发送由服务端分配新会话（任务列表按会话分组）
@@ -240,6 +281,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [], taskId: null, sessionId: null, plan: null, agents: [],
       taskStatus: 'idle', error: null, lastSeq: 0, compactNotice: null,
       pendingAsks: [],
+      pendingCaptures: [],
       docSource: { kind: 'none' },
     })
   },

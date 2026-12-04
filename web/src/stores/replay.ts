@@ -19,6 +19,8 @@ export interface UiMessage {
   reasoning: string
   toolCalls: ToolCallUi[]
   streaming: boolean
+  /** 消息时间戳（实时流取事件 ts，回放取服务端 createdAt），meta 行显示 */
+  ts?: number
 }
 
 export interface PlanStepUi {
@@ -52,12 +54,25 @@ export interface PendingAskUi {
   timeoutSeconds: number
 }
 
+/** 摄像头采集（camera_see）：等待浏览器拍摄画面的请求（CAMERA_CAPTURE 入列，采集完成/取消/终态出列） */
+export interface PendingCaptureUi {
+  callId: string
+  question: string
+  frameCount: number
+  /** 连拍帧间隔（毫秒） */
+  intervalMs: number
+  /** 服务端钳制后的超时秒数 */
+  timeoutSeconds: number
+}
+
 export type TaskUiStatus = 'idle' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
 
 export interface SseEventEnvelope {
   seq: number
   type: string
   data: unknown
+  /** 服务端事件时间戳（毫秒） */
+  ts?: number
 }
 
 /** reducer 关心的状态切片（chatStore 的 ChatState 与回放页共用同一形状） */
@@ -73,6 +88,8 @@ export interface ReplayState {
   compactNotice: { phase: string; note: string } | null
   /** 待决人工审批（ask_user 工具发起的 ASK_USER 事件入列，弹框应答/任务终态出列） */
   pendingAsks: PendingAskUi[]
+  /** 待决摄像头采集（camera_see 工具发起的 CAMERA_CAPTURE 事件入列，采集完成/终态出列） */
+  pendingCaptures: PendingCaptureUi[]
 }
 
 export const initialReplay: ReplayState = {
@@ -85,6 +102,7 @@ export const initialReplay: ReplayState = {
   error: null,
   compactNotice: null,
   pendingAsks: [],
+  pendingCaptures: [],
 }
 
 /**
@@ -119,7 +137,7 @@ export function applyEvent(
       const messages = [...state.messages]
       let last = messages[messages.length - 1]
       if (!last || last.role !== 'assistant' || !last.streaming) {
-        last = { id: makeId(), role: 'assistant', content: '', reasoning: '', toolCalls: [], streaming: true }
+        last = { id: makeId(), role: 'assistant', content: '', reasoning: '', toolCalls: [], streaming: true, ts: event.ts ?? Date.now() }
         messages.push(last)
       }
       last = { ...last, content: last.content + ((data.delta as string) ?? '') }
@@ -232,10 +250,38 @@ export function applyEvent(
       changed = true
       break
     }
+    case 'CAMERA_CAPTURE': {
+      // 摄像头采集请求入列（弹框渲染；重连回放与实时流重叠投递按 callId 去重）。
+      // 采集完成/取消/超时/任务终态出列由 dismissCamera / declineCamera /
+      // CAMERA_CAPTURE_END 事件 / 任务终态事件负责。
+      const callId = data.callId as string
+      if (!callId || state.pendingCaptures.some((c) => c.callId === callId)) break
+      next.pendingCaptures = [
+        ...state.pendingCaptures,
+        {
+          callId,
+          question: (data.question as string) ?? '',
+          frameCount: (data.frameCount as number) ?? 3,
+          intervalMs: (data.intervalMs as number) ?? 800,
+          timeoutSeconds: (data.timeoutSeconds as number) ?? 60,
+        },
+      ]
+      changed = true
+      break
+    }
+    case 'CAMERA_CAPTURE_END': {
+      // 服务端收尾信号（采集完成/超时/取消后广播）：前端关窗
+      const callId = data.callId as string
+      if (!callId || !state.pendingCaptures.some((c) => c.callId === callId)) break
+      next.pendingCaptures = state.pendingCaptures.filter((c) => c.callId !== callId)
+      changed = true
+      break
+    }
     case 'PAUSED': {
       next.taskStatus = 'paused'
-      // pause 已联动 cancelPending：待决审批全部作废，弹框清空
+      // pause 已联动 cancelPending：待决审批/摄像头采集全部作废，弹框清空
       if (state.pendingAsks.length > 0) next.pendingAsks = []
+      if (state.pendingCaptures.length > 0) next.pendingCaptures = []
       changed = true
       break
     }
@@ -259,6 +305,7 @@ export function applyEvent(
     case 'ERROR':
       next.error = data.message as string
       if (state.pendingAsks.length > 0) next.pendingAsks = []
+      if (state.pendingCaptures.length > 0) next.pendingCaptures = []
       changed = true
       break
     case 'DONE': {
@@ -270,6 +317,7 @@ export function applyEvent(
       )
       next.messages = messages
       if (state.pendingAsks.length > 0) next.pendingAsks = []
+      if (state.pendingCaptures.length > 0) next.pendingCaptures = []
       changed = true
       break
     }

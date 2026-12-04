@@ -102,14 +102,15 @@ export default function SkillsPage() {
   }
 
   return (
-    <div style={{ padding: 24, maxWidth: 900, margin: '0 auto' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 16 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>技能仓库</Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={onReload}>重载</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>新建技能</Button>
-        </Space>
-      </Space>
+    <div className="page">
+      <div className="page-inner">
+        <div className="view-head">
+          <h2>技能仓库</h2>
+          <div className="vh-actions">
+            <Button icon={<ReloadOutlined />} onClick={onReload}>重载</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>新建技能</Button>
+          </div>
+        </div>
 
       <Typography.Paragraph type="secondary">
         技能是「SKILL.md + 资源文件」的目录式指引，模型通过 skill_invoke 工具按需加载执行。上传 zip 时每个含 SKILL.md 的顶层目录注册为一个技能。
@@ -212,6 +213,7 @@ export default function SkillsPage() {
           </Form.Item>
         </Form>
       </Modal>
+      </div>
     </div>
   )
 }

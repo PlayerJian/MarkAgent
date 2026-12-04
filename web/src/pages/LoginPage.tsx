@@ -46,27 +46,39 @@ export default function LoginPage() {
         alignItems: 'center',
         justifyContent: 'center',
         background:
-          'radial-gradient(ellipse at 50% 28%, rgba(57,230,255,0.14) 0%, rgba(8,13,23,0.9) 58%, #05080f 100%)',
+          'radial-gradient(ellipse at 50% 28%, rgba(99,102,241,0.10) 0%, #f6f7f9 62%)',
       }}
     >
-      <Card style={{ width: 380, boxShadow: '0 0 36px rgba(57,230,255,0.18)' }}>
+      <Card style={{ width: 380, boxShadow: '0 12px 40px rgba(16,24,40,.10)' }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <svg width="46" height="46" viewBox="0 0 40 40" style={{ margin: '0 auto' }}>
-            <polygon points="20,4 34,12 34,28 20,36 6,28 6,12" fill="none" stroke="#39e6ff" strokeWidth="1.6" />
-            <circle cx="20" cy="20" r="3.6" fill="#39e6ff" />
-          </svg>
-          <h2
+          <div
             style={{
-              margin: '10px 0 4px',
-              fontFamily: 'var(--font-display)',
-              letterSpacing: '.12em',
-              color: 'var(--cyan)',
+              width: 46,
+              height: 46,
+              margin: '0 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#6366f1',
+              background: '#eef0fe',
+              borderRadius: 13,
             }}
           >
-            MARKAGENT
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8" /><rect x="4" y="8" width="16" height="12" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" /></svg>
+          </div>
+          <h2
+            style={{
+              margin: '12px 0 4px',
+              fontWeight: 700,
+              fontSize: 20,
+              letterSpacing: '-.01em',
+              color: 'var(--txt)',
+            }}
+          >
+            MarkAgent
           </h2>
-          <div style={{ color: 'var(--tx-3)', fontFamily: 'var(--font-display)', fontSize: 12, letterSpacing: '.1em' }}>
-            企业级智能体指挥舱
+          <div style={{ color: 'var(--tx-3)', fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em' }}>
+            AI 主脑工作台
           </div>
         </div>
         <Tabs

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Alert, Badge, Button, Empty, Input, Segmented, Select, Space, Spin, Tag, Tooltip, Typography, Upload, message,
+  Alert, Badge, Button, Empty, Select, Space, Spin, Tag, Tooltip, Typography, Upload, message,
 } from 'antd'
 import {
   ArrowDownOutlined, CaretRightOutlined, PauseOutlined, PaperClipOutlined, PlusOutlined, StopOutlined,
@@ -9,17 +9,15 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useChatStore } from '../stores/chatStore'
 import { ConversationList, STATUS_BADGE } from '../components/ConversationView'
 import { get, upload } from '../api/client'
-import type { DocSourceUi } from '../stores/chatStore'
 
 const { Text } = Typography
-const { TextArea } = Input
 
 interface LibraryItem {
   id: string
   name: string
 }
 
-/** 对话工作台：模型选择 + 流式消息 + 任务控制（pause/resume/stop） */
+/** 对话工作台：模型选择 + 流式消息 + 任务控制（pause/resume/stop），居中 AI-Native 布局 */
 export default function ChatPage() {
   const { sessionId: paramSessionId } = useParams()
   const navigate = useNavigate()
@@ -63,6 +61,19 @@ export default function ChatPage() {
   const [libraries, setLibraries] = useState<LibraryItem[]>([])
   const [uploading, setUploading] = useState(false)
   const [messageApi, contextHolder] = message.useMessage()
+
+  // 状态栏时钟
+  const [clock, setClock] = useState('')
+  useEffect(() => {
+    const p = (n: number) => String(n).padStart(2, '0')
+    const tick = () => {
+      const d = new Date()
+      setClock(`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`)
+    }
+    tick()
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     get<LibraryItem[]>('/docs/libraries')
@@ -136,7 +147,7 @@ export default function ChatPage() {
   const sourceTag = sourceLabel && (
     <Tag
       closable
-      color="geekblue"
+      color="blue"
       onClose={() => setDocSource({ kind: 'none' })}
       style={{ marginInlineEnd: 0 }}
     >
@@ -144,10 +155,12 @@ export default function ChatPage() {
     </Tag>
   )
 
+  const agentsWorking = agents.filter((a) => !a.done).length
+
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', maxWidth: 960, margin: '0 auto', width: '100%' }}>
-      {/* 工具栏 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap' }}>
+    <div className="chat-col" style={{ height: '100%' }}>
+      {/* 工具栏：模型 + 思考/规划 + 任务控制 + 新对话 */}
+      <div className="chat-toolbar">
         <Select
           value={model}
           onChange={setModel}
@@ -221,12 +234,9 @@ export default function ChatPage() {
       )}
 
       {/* 消息流（内部滚动；用户上翻时暂停跟随，右下角出现回到底部按钮） */}
-      <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
-        <div
-          ref={listRef}
-          onScroll={onListScroll}
-          style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 4px' }}
-        >
+      <div className="chat-scroll" ref={listRef} onScroll={onListScroll}>
+        <div className="chat-inner">
+          <div className="sysline">会话已建立 · 输入指令开始派发任务</div>
           {sessionLoading ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 80 }}>
               <Spin />
@@ -246,7 +256,7 @@ export default function ChatPage() {
             shape="circle"
             icon={<ArrowDownOutlined />}
             title="回到底部"
-            style={{ position: 'absolute', right: 16, bottom: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}
+            style={{ position: 'sticky', right: 16, bottom: 12, float: 'right', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}
             onClick={() => {
               stickRef.current = true
               setShowJump(false)
@@ -257,31 +267,56 @@ export default function ChatPage() {
       </div>
 
       {/* 输入区 */}
-      <div style={{ padding: '12px 0 16px' }}>
+      <div className="inputbox">
         {contextHolder}
-        {/* 检索范围：文档库 / 上传文件 二选一互斥；无则普通任务 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <Segmented
-            size="small"
-            value={docSource.kind}
-            disabled={taskStatus === 'running'}
-            onChange={(v) => {
-              const kind = v as DocSourceUi['kind']
-              if (kind === docSource.kind) return
-              if (kind === 'none') setDocSource({ kind: 'none' })
-              else setDocSource({ kind })
-            }}
-            options={[
-              { value: 'none', label: '普通问答' },
-              { value: 'library', label: '文档库' },
-              { value: 'file', label: '上传文件' },
-            ]}
-          />
+        <label className="ib-label" htmlFor="chat-input">指令输入 INPUT</label>
+        <textarea
+          id="chat-input"
+          rows={2}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="输入你的指令…"
+          aria-label="指令输入"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              onSend()
+            }
+          }}
+        />
+        <div className="ib-row">
+          {/* 检索范围：文档库 / 上传文件 二选一互斥；无则普通任务（胶囊 chip 组） */}
+          <div className="src-switch">
+            <button
+              className={`src-opt${docSource.kind === 'none' ? ' active' : ''}`}
+              disabled={taskStatus === 'running'}
+              onClick={() => setDocSource({ kind: 'none' })}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+              普通问答
+            </button>
+            <button
+              className={`src-opt${docSource.kind === 'library' ? ' active' : ''}`}
+              disabled={taskStatus === 'running'}
+              onClick={() => setDocSource({ kind: 'library' })}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg>
+              文档库
+            </button>
+            <button
+              className={`src-opt${docSource.kind === 'file' ? ' active' : ''}`}
+              disabled={taskStatus === 'running'}
+              onClick={() => setDocSource({ kind: 'file' })}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+              上传文件
+            </button>
+          </div>
           {docSource.kind === 'library' && (
             <Select
               size="small"
               placeholder="选择文档库"
-              style={{ minWidth: 200 }}
+              style={{ minWidth: 160 }}
               value={docSource.libraryId}
               disabled={taskStatus === 'running'}
               onChange={(id, opt) => {
@@ -306,34 +341,33 @@ export default function ChatPage() {
                   .catch((e) => onError?.(e as Error))
               }}
             >
-              <Button size="small" icon={<PaperClipOutlined />} loading={uploading}
+              <Button size="small" className="src-opt" icon={<PaperClipOutlined />} loading={uploading}
                 disabled={taskStatus === 'running'}>
-                上传文档
+                选择文件
               </Button>
             </Upload>
           )}
           {sourceTag}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            选库/传文件后，多轮问答自动沿用同一检索范围，模型按需检索
-          </Text>
-        </div>
-        <TextArea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="输入任务描述，Ctrl+Enter 发送"
-          autoSize={{ minRows: 2, maxRows: 6 }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              onSend()
-            }
-          }}
-        />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+          <span className="spacer" />
+          <span className="ib-hint">CTRL+ENTER 发送 · 选库/传文件后自动沿用检索范围</span>
           <Button type="primary" onClick={onSend} loading={taskStatus === 'running'} disabled={!input.trim()}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6, verticalAlign: '-2px' }}><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>
             发送
           </Button>
         </div>
+      </div>
+
+      {/* 状态栏 */}
+      <div className="statusbar">
+        <span>
+          <span className={`dot ${taskStatus === 'paused' ? 'wait' : 'on'}`} />
+          {taskStatus === 'running' ? '执行中' : taskStatus === 'paused' ? '已暂停' : '在线'}
+        </span>
+        {agents.length > 0 && <span>队员 {agents.filter((a) => a.done).length}/{agents.length} 完成</span>}
+        {agentsWorking > 0 && <span>{agentsWorking} 工作中</span>}
+        <span>模型 {model}</span>
+        <span className="spacer" />
+        <span id="clock">{clock}</span>
       </div>
     </div>
   )

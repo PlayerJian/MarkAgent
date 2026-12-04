@@ -119,21 +119,24 @@ export default function McpPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {contextHolder}
-      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>MCP 服务器</Typography.Title>
-        <Button
-          type="primary"
-          onClick={() => {
-            setEditing(null)
-            form.setFieldsValue({ ...EMPTY_FORM, enabled: true })
-            setModalOpen(true)
-          }}
-        >
-          添加服务器
-        </Button>
-      </Space>
+    <div className="page">
+      <div className="page-inner">
+        {contextHolder}
+        <div className="view-head">
+          <h2>MCP 服务器</h2>
+          <div className="vh-actions">
+            <Button
+              type="primary"
+              onClick={() => {
+                setEditing(null)
+                form.setFieldsValue({ ...EMPTY_FORM, enabled: true })
+                setModalOpen(true)
+              }}
+            >
+              添加服务器
+            </Button>
+          </div>
+        </div>
 
       <Table
         rowKey="id"
@@ -252,6 +255,7 @@ export default function McpPage() {
           )}
         />
       </Drawer>
+      </div>
     </div>
   )
 }

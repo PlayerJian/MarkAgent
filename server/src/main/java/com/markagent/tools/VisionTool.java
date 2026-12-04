@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,9 @@ public class VisionTool {
 
     /** 单图字节上限：对齐 DeepSeek 视觉 base64 单图 32 MiB 限制 */
     static final int MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+
+    /** 多图一次分析的上限帧数（camera_see 等连拍场景；超过建议分次或降采样） */
+    static final int MAX_IMAGES = 8;
 
     /** 视觉模型回复截断长度（防超长 OCR 结果撑爆上下文） */
     private static final int MAX_RESULT_CHARS = 16384;
@@ -130,6 +134,92 @@ public class VisionTool {
             return "错误：视觉模型调用被中断";
         } catch (Exception e) {
             return "错误：视觉模型调用失败 - " + e.getMessage();
+        }
+    }
+
+    /**
+     * 多图一次分析：把一组画面（如摄像头连拍帧）连同任务要求交给视觉模型，一次请求
+     * 内多 image_url 块（模型可跨帧对照，如物品转动后的多角度）。单图场景用 analyze 即可。
+     * <p>
+     * 每张图支持 data URL（data:image/...;base64,...）或纯 base64；格式/大小逐张校验。
+     * 视觉端点不支持多图请求（HTTP 非 200）时自动逐帧降级：每帧一次单图请求，
+     * 结果按「第 N 帧」拼接返回，保证 camera_see 等调用方始终能拿到可用的分析文本。
+     */
+    public String analyzeImages(List<String> images, String task, String context) {
+        if (apiKey.isBlank()) {
+            return "错误：未配置视觉模型 API Key（VISION_API_KEY 或 spring.ai.deepseek.api-key），视觉分析不可用";
+        }
+        if (images == null || images.isEmpty()) {
+            return "错误：没有可分析的画面帧";
+        }
+        if (images.size() > MAX_IMAGES) {
+            return "错误：画面帧数超过上限（最多 " + MAX_IMAGES + " 帧）";
+        }
+        if (task == null || task.isBlank()) {
+            return "错误：task 参数为空";
+        }
+        List<String> dataUrls = new ArrayList<>(images.size());
+        for (String image : images) {
+            byte[] bytes = decodeImage(image);
+            if (bytes == null) {
+                return "错误：画面数据无法解码（需 base64 或 data:image/...;base64 数据）";
+            }
+            String format = detectFormat(bytes);
+            if (format == null) {
+                return "错误：画面格式无法识别（仅支持 JPEG/PNG/GIF/WebP，按文件内容判定）";
+            }
+            dataUrls.add("data:image/" + format + ";base64," + Base64.getEncoder().encodeToString(bytes));
+        }
+        String userText = buildUserText(task, context);
+        try {
+            String body = mapper.writeValueAsString(buildRequest(userText, dataUrls));
+            HttpResponse<String> response = send(body);
+            if (response.statusCode() != 200) {
+                return fallbackPerFrame(dataUrls, userText, response.statusCode());
+            }
+            return parseResponse(response.body());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "错误：视觉模型调用被中断";
+        } catch (Exception e) {
+            return "错误：视觉模型调用失败 - " + e.getMessage();
+        }
+    }
+
+    /** 多图请求失败（模型不支持多图/限流等）时的逐帧降级：每帧一次单图请求，按帧拼接结果 */
+    private String fallbackPerFrame(List<String> dataUrls, String userText, int status) {
+        if (dataUrls.size() <= 1) {
+            return String.format(Locale.ROOT, "错误：视觉模型 API 返回 HTTP %d", status);
+        }
+        StringBuilder sb = new StringBuilder("多帧一次分析不被视觉模型支持，已逐帧分析（共 ")
+                .append(dataUrls.size()).append(" 帧）：\n");
+        for (int i = 0; i < dataUrls.size(); i++) {
+            try {
+                String body = mapper.writeValueAsString(buildRequest(userText, List.of(dataUrls.get(i))));
+                HttpResponse<String> response = send(body);
+                sb.append("第 ").append(i + 1).append(" 帧：");
+                sb.append(response.statusCode() == 200
+                        ? truncate(parseResponse(response.body()), 4000)
+                        : "分析失败 HTTP " + response.statusCode());
+                sb.append('\n');
+            } catch (Exception e) {
+                sb.append("第 ").append(i + 1).append(" 帧：分析失败 - ").append(e.getMessage()).append('\n');
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    /** 画面数据解码：data URL 或纯 base64（剔除空白）；无法解码返回 null */
+    static byte[] decodeImage(String image) {
+        String raw = image == null ? "" : image.trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return raw.startsWith("data:") ? decodeDataUrl(raw)
+                    : Base64.getDecoder().decode(raw.replaceAll("\\s", ""));
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -265,23 +355,29 @@ public class VisionTool {
         return text;
     }
 
-    /** OpenAI 兼容请求体：system 放固定约束，user 为 [文本块, image_url 块] */
+    /** OpenAI 兼容请求体（单图）：system 放固定约束，user 为 [文本块, image_url 块] */
     Map<String, Object> buildRequest(String userText, String dataUrl) {
-        Map<String, Object> imageUrl = new LinkedHashMap<>();
-        imageUrl.put("url", dataUrl);
-        imageUrl.put("detail", "auto");
+        return buildRequest(userText, List.of(dataUrl));
+    }
 
-        Map<String, Object> imageBlock = new LinkedHashMap<>();
-        imageBlock.put("type", "image_url");
-        imageBlock.put("image_url", imageUrl);
+    /** OpenAI 兼容请求体（多图）：user content 为 [文本块, image_url 块 × N]，模型可跨帧对照 */
+    Map<String, Object> buildRequest(String userText, List<String> dataUrls) {
+        List<Map<String, Object>> content = new ArrayList<>();
+        content.add(Map.of("type", "text", "text", userText));
+        for (String dataUrl : dataUrls) {
+            Map<String, Object> imageUrl = new LinkedHashMap<>();
+            imageUrl.put("url", dataUrl);
+            imageUrl.put("detail", "auto");
 
-        Map<String, Object> textBlock = new LinkedHashMap<>();
-        textBlock.put("type", "text");
-        textBlock.put("text", userText);
+            Map<String, Object> imageBlock = new LinkedHashMap<>();
+            imageBlock.put("type", "image_url");
+            imageBlock.put("image_url", imageUrl);
+            content.add(imageBlock);
+        }
 
         Map<String, Object> userMessage = new LinkedHashMap<>();
         userMessage.put("role", "user");
-        userMessage.put("content", List.of(textBlock, imageBlock));
+        userMessage.put("content", content);
 
         Map<String, Object> systemMessage = new LinkedHashMap<>();
         systemMessage.put("role", "system");

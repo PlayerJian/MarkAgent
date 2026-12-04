@@ -12,6 +12,10 @@ web/dev-dist/
 data/
 *.log
 
+# 机密：QQ音乐登录 Cookie（账号密钥，严禁提交；本机运行时读取）
+qmusic.txt
+*.keylog
+
 # IDE
 .idea/
 *.iml
@@ -25,3 +29,5 @@ Thumbs.db
 .DS_Store
 logs/
 docs/
+# 本地唤醒词检测资源（sherpa-onnx wasm + 模型，约100MB，磁盘托管不进 git/jar）
+/wake-assets/

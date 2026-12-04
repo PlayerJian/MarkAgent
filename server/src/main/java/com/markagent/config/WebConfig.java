@@ -30,5 +30,27 @@ public class WebConfig implements WebMvcConfigurer {
                     .addResourceLocations(location)
                     .setCachePeriod(3600);
         }
+        // 本地唤醒词检测资源（sherpa-onnx wasm + ASR 模型，~100MB）：磁盘目录托管，
+        // 不进 jar（前端 /wake/** 直取；dev 态经 vite 代理到本端点）。
+        // 注意 Windows 路径必须走 Path.toUri()（否则 file:D:\... 反斜杠破坏 URI）
+        java.nio.file.Path wakeDir = resolveWakeAssetsDir(properties.wake().assetsDir());
+        org.slf4j.LoggerFactory.getLogger(WebConfig.class)
+                .info("唤醒资源目录: {}", wakeDir);
+        registry.addResourceHandler("/wake/**")
+                .addResourceLocations(wakeDir.toUri().toString())
+                .setCachePeriod(86400);
+    }
+
+    /** 唤醒资源目录候选解析：jar 从仓库根启动 → ./wake-assets；mvn -pl server 模块目录启动 → ../wake-assets */
+    private static java.nio.file.Path resolveWakeAssetsDir(String assetsDir) {
+        java.nio.file.Path direct = java.nio.file.Paths.get(assetsDir).toAbsolutePath().normalize();
+        if (java.nio.file.Files.isDirectory(direct)) {
+            return direct;
+        }
+        java.nio.file.Path parent = java.nio.file.Paths.get("..", assetsDir).toAbsolutePath().normalize();
+        if (java.nio.file.Files.isDirectory(parent)) {
+            return parent;
+        }
+        return direct;
     }
 }

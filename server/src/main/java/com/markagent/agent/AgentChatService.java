@@ -90,6 +90,7 @@ public class AgentChatService {
     private final AutoCompactService autoCompact;
     private final SessionMemoryService sessionMemory;
     private final AskRegistry askRegistry;
+    private final com.markagent.camera.CameraRegistry cameraRegistry;
     private final SessionInboxService inbox;
     private final AtomicInteger runningTasks;
     private final MarkAgentProperties properties;
@@ -122,6 +123,7 @@ public class AgentChatService {
             AutoCompactService autoCompact,
             SessionMemoryService sessionMemory,
             AskRegistry askRegistry,
+            com.markagent.camera.CameraRegistry cameraRegistry,
             SessionInboxService inbox,
             com.markagent.store.DocLibraryStore docLibraryStore,
             com.markagent.docs.DocStorageLayout docLayout,
@@ -140,6 +142,7 @@ public class AgentChatService {
         this.memoryService = memoryService;
         this.teamTool = teamTool;
         this.askRegistry = askRegistry;
+        this.cameraRegistry = cameraRegistry;
         this.inbox = inbox;
         this.docLibraryStore = docLibraryStore;
         this.docLayout = docLayout;
@@ -388,6 +391,8 @@ public class AgentChatService {
 
         // 先取消待决人工审批再中断：被取消的 ask_user 工具线程立即返回「已取消」，不悬挂等超时
         askRegistry.cancelPending(taskId);
+        // 同理会话级摄像头采集：camera_see 工具线程立即返回，前端弹框随 PAUSED 事件收尾
+        cameraRegistry.cancelPending(taskId);
 
         RuntimeContext rt = contexts.get(taskId);
         if (rt != null) {
@@ -452,6 +457,7 @@ public class AgentChatService {
         pausedFlags.computeIfAbsent(taskId, k -> new AtomicBoolean(false)).set(true);
         // 先取消待决人工审批再中断（同 pause 路径：ask_user 工具线程立即返回，不悬挂）
         askRegistry.cancelPending(taskId);
+        cameraRegistry.cancelPending(taskId);
         RuntimeContext rt = contexts.get(taskId);
         if (rt != null) {
             agent.interrupt(rt);
@@ -476,6 +482,7 @@ public class AgentChatService {
         autoCompact.cleanup(task.id());
         teamTool.cleanup(task.id());
         askRegistry.removeByTask(task.id());
+        cameraRegistry.removeByTask(task.id());
         runningTasks.decrementAndGet();
     }
 

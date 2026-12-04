@@ -7,6 +7,7 @@ import type { UserInfo } from './stores/authStore'
 import MainLayout from './layouts/MainLayout'
 import LoginPage from './pages/LoginPage'
 import ChatPage from './pages/ChatPage'
+import FloatingBot from './voice/FloatingBot'
 import TasksPage from './pages/TasksPage'
 import SessionDetailPage from './pages/SessionDetailPage'
 import MemoryPage from './pages/MemoryPage'
@@ -47,6 +48,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {/* 悬浮全息机器人：登录后全局常驻（语音唤起/点击唤起入口） */}
+      {!checking && token && <FloatingBot />}
       {checking ? (
         <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <Spin tip="正在验证登录状态…" size="large">

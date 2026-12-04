@@ -86,22 +86,21 @@ export default function MemoryPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {contextHolder}
-      <Row justify="space-between" align="middle">
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          记忆
-        </Typography.Title>
-        <Space>
-          <Select
-            placeholder="选择会话"
-            style={{ width: 240 }}
-            value={sessionId}
-            onChange={setSessionId}
-            options={sessions.map((s) => ({ value: s.id, label: s.title || s.id }))}
-          />
-        </Space>
-      </Row>
+    <div className="page">
+      <div className="page-inner">
+        {contextHolder}
+        <div className="view-head">
+          <h2>记忆库</h2>
+          <div className="vh-actions">
+            <Select
+              placeholder="选择会话"
+              style={{ width: 240 }}
+              value={sessionId}
+              onChange={setSessionId}
+              options={sessions.map((s) => ({ value: s.id, label: s.title || s.id }))}
+            />
+          </div>
+        </div>
 
       {usage && (
         <Card size="small" style={{ marginTop: 16 }}>
@@ -193,6 +192,7 @@ export default function MemoryPage() {
           </Card>
         </Col>
       </Row>
+      </div>
     </div>
   )
 }

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>工具线程登记 {@link PendingAsk} 并广播 ASK_USER 事件后阻塞在完成闩上，
  *       前端（或 REST 端点）以 callId 应答，工具把用户选择作为结果文本返回给模型。</li>
+ *   <li>用户关闭审批弹框走 decline 端点：工具返回「已关闭、操作中止」，不悬挂到超时。</li>
  *   <li>超时未应答按 markagent.ask-user.auto-approve 决定：false 中止（默认），
  *       true 自动选择第 1 个选项。</li>
  *   <li>任务 pause/stop 时集成方调 {@link AskRegistry#cancelPending} 释放完成闩，
@@ -128,6 +129,9 @@ public class AskUserTool {
             if (released) {
                 if (pending.isCancelled()) {
                     return "审批已取消（任务暂停或停止）";
+                }
+                if (pending.isDeclined()) {
+                    return "用户关闭了审批弹框，操作已中止；如需继续请重新发起";
                 }
                 String answer = pending.getAnswer();
                 if (answer == null) {

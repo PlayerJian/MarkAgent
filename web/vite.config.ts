@@ -42,6 +42,13 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8090',
         changeOrigin: true,
+        // 实时语音 WS 端点也走代理（浏览器 WS 无法带 Authorization，JWT 在 query）
+        ws: true,
+      },
+      // 本地唤醒词检测资源（sherpa-onnx wasm + 模型，磁盘目录由后端 /wake/** 托管）
+      '/wake': {
+        target: 'http://localhost:8090',
+        changeOrigin: true,
       },
     },
   },

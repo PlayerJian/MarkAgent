@@ -10,7 +10,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * SSE 事件流渲染器：JDK HttpClient 手工解析（id/event/data 三行一组，空行分隔）。
- * 渲染约定：text 直出、reasoning 暗色、工具 [工具] 名 ✓/✗、派生 → worker、错误红、done 总结。
+ * 渲染约定：text 直出、reasoning 暗色、工具 [工具] 名 ✓/✗、派生 → worker、错误红、done 总结、
+ * ASK_USER 打印审批问题/选项并提示 markagent task answer 应答。
  * raw 模式逐条打印原始事件（调试用）。
  */
 public class SseStreamRenderer {
@@ -72,9 +73,12 @@ public class SseStreamRenderer {
             return;
         }
         JsonNode node;
+        String taskId = null;
         try {
             // 事件信封 {seq,type,ts,taskId,data:{...}}：业务载荷在 data 内
-            node = MAPPER.readTree(data).path("data");
+            JsonNode env = MAPPER.readTree(data);
+            taskId = env.path("taskId").asText(null);
+            node = env.path("data");
         } catch (Exception e) {
             node = null;
         }
@@ -103,6 +107,7 @@ public class SseStreamRenderer {
                     + "（" + Math.round(node.path("percent").asDouble(0) * 100) + "%）" + RESET);
             case "CHECKPOINT" -> println(DIM + "检查点已写入 " + text(node, "checkpointId") + RESET);
             case "PAUSED" -> println(YELLOW + "任务已暂停（恢复: markagent task resume <id>）" + RESET);
+            case "ASK_USER" -> renderAsk(node, taskId);
             case "ERROR" -> println(RED + "错误 [" + text(node, "code") + "] " + text(node, "message") + RESET);
             case "DONE" -> renderDone(node);
             default -> { /* 未知类型忽略 */ }
@@ -138,6 +143,26 @@ public class SseStreamRenderer {
                     : RED + "  ✗ " + RESET + text(node, "name"));
             default -> print(CYAN + text(node, "delta") + RESET);
         }
+    }
+
+    private void renderAsk(JsonNode node, String taskId) {
+        println(YELLOW + "⚠ 需要人工审批（callId=" + text(node, "callId") + "，超时 "
+                + node.path("timeoutSeconds").asInt(120) + "s）" + RESET);
+        println("  " + text(node, "question"));
+        JsonNode options = node.path("options");
+        if (options.isArray()) {
+            StringBuilder sb = new StringBuilder();
+            for (JsonNode o : options) {
+                if (!sb.isEmpty()) {
+                    sb.append(" / ");
+                }
+                sb.append(o.asText());
+            }
+            println(CYAN + "  选项: " + sb + RESET);
+        }
+        String id = taskId == null ? "<任务ID>" : taskId;
+        println(DIM + "  应答: markagent task answer " + id + " " + text(node, "callId") + " <选项或自定义文本>；"
+                + "放弃: markagent task stop " + id + RESET);
     }
 
     private void renderDone(JsonNode node) {

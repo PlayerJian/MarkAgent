@@ -19,24 +19,28 @@ export default function SettingsPage() {
   }, [])
 
   return (
-    <div style={{ padding: 24 }}>
-      <Typography.Title level={4}>设置</Typography.Title>
-      <Card title="系统状态" style={{ maxWidth: 640 }}>
-        {status ? (
-          <Descriptions column={1}>
-            <Descriptions.Item label="版本">{status.version}</Descriptions.Item>
-            <Descriptions.Item label="LLM 通道">{status.provider}</Descriptions.Item>
-            <Descriptions.Item label="默认模型">{status.defaultModel}</Descriptions.Item>
-            <Descriptions.Item label="存储根目录">{status.storageRoot}</Descriptions.Item>
-            <Descriptions.Item label="运行中任务">{status.runningTasks}</Descriptions.Item>
-          </Descriptions>
-        ) : (
-          <Spin tip="加载中..." />
-        )}
-      </Card>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>
-        LLM 通道切换与 embedding 配置将在 M2 里程碑提供。
-      </Typography.Paragraph>
+    <div className="page">
+      <div className="page-inner">
+        <div className="view-head">
+          <h2>设置</h2>
+        </div>
+        <Card title="系统状态" style={{ maxWidth: 640 }}>
+          {status ? (
+            <Descriptions column={1}>
+              <Descriptions.Item label="版本">{status.version}</Descriptions.Item>
+              <Descriptions.Item label="LLM 通道">{status.provider}</Descriptions.Item>
+              <Descriptions.Item label="默认模型">{status.defaultModel}</Descriptions.Item>
+              <Descriptions.Item label="存储根目录">{status.storageRoot}</Descriptions.Item>
+              <Descriptions.Item label="运行中任务">{status.runningTasks}</Descriptions.Item>
+            </Descriptions>
+          ) : (
+            <Spin tip="加载中..." />
+          )}
+        </Card>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>
+          LLM 通道切换与 embedding 配置将在 M2 里程碑提供。
+        </Typography.Paragraph>
+      </div>
     </div>
   )
 }

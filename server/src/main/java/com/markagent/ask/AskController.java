@@ -19,8 +19,10 @@ import static com.markagent.api.GlobalExceptionHandler.notFound;
 /**
  * 人工审批 REST 端点：
  * <ul>
- *   <li>POST /api/v1/tasks/{taskId}/asks/{callId}/respond：以 callId 应答待决审批（body {answer}），
- *       写入用户选择并唤醒 ask_user 工具线程。</li>
+ *   <li>POST /api/v1/tasks/{taskId}/asks/{callId}/respond：以 callId 应答待决审批（body {answer}，
+ *       可为选项原文或用户自定义文本），写入用户选择并唤醒 ask_user 工具线程。</li>
+ *   <li>POST /api/v1/tasks/{taskId}/asks/{callId}/decline：关闭待决审批（用户关掉弹框），
+ *       不视为选择、操作中止，唤醒 ask_user 工具线程返回「已关闭」。</li>
  *   <li>GET /api/v1/tasks/{taskId}/asks：列出该任务下仍待决的审批（前端查询/轮询用）。</li>
  * </ul>
  * 鉴权与归属校验同 {@link com.markagent.api.ChatController}：JWT 认证（SecurityConfig 的
@@ -65,6 +67,28 @@ public class AskController {
         if (!asks.answer(callId, body.answer())) {
             // 登记仍在但应答未生效：已应答或已取消（幂等保护）
             throw badRequest("审批 " + callId + " 已应答或已取消");
+        }
+        return new AskResponded(callId, true);
+    }
+
+    /**
+     * 关闭待决审批：用户关掉审批弹框（不视为选择，操作中止）。
+     * 释放完成闩让 ask_user 工具线程立即返回「已关闭」文案，任务不悬挂到超时。
+     */
+    @PostMapping("/tasks/{taskId}/asks/{callId}/decline")
+    public AskResponded decline(@PathVariable String taskId, @PathVariable String callId,
+            Authentication authentication) {
+        requireOwned(taskId, authentication);
+        PendingAsk ask = asks.get(callId);
+        if (ask == null) {
+            throw notFound("审批 " + callId);
+        }
+        if (!ask.taskId().equals(taskId)) {
+            // callId 属于其他任务：与不存在同样处理，不泄露存在性
+            throw notFound("审批 " + callId);
+        }
+        if (!asks.decline(callId)) {
+            throw badRequest("审批 " + callId + " 已应答、已关闭或已取消");
         }
         return new AskResponded(callId, true);
     }

@@ -54,6 +54,18 @@ public class AskRegistry {
     }
 
     /**
+     * 关闭：用户主动关掉审批弹框（不视为选择，操作中止），释放完成闩。
+     * 不存在或已应答/已关闭/已取消返回 false（幂等）。
+     */
+    public boolean decline(String callId) {
+        PendingAsk ask = byCallId.get(callId);
+        if (ask == null) {
+            return false;
+        }
+        return ask.decline();
+    }
+
+    /**
      * 取消任务下所有「未应答」的待决审批（任务 pause/stop 联动）：
      * 统一置取消标记并 countDown，工具线程醒来后返回「审批已取消」。返回取消数量；幂等。
      */

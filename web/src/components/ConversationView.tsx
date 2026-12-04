@@ -27,6 +27,27 @@ const PLAN_STEP_STATUS: Record<string, 'wait' | 'process' | 'finish' | 'error'> 
   SKIPPED: 'wait',
 }
 
+const BOT_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8" /><rect x="4" y="8" width="16" height="12" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" /></svg>
+)
+const USER_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+)
+const CHECK_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+)
+const CROSS_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+)
+
+/** meta 行时间：HH:mm:ss */
+const fmtMsgTime = (ts?: number) => {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 /** 单个 worker 行：单行角色+状态+摘要，点击展开正文（完成自动折叠，手动可再开） */
 function AgentRow({ agent }: { agent: AgentUi }) {
   const [open, setOpen] = useState(!agent.done)
@@ -38,7 +59,7 @@ function AgentRow({ agent }: { agent: AgentUi }) {
 
   const preview = agent.done ? agent.text : agent.text.slice(-60)
   return (
-    <div style={{ borderTop: '1px dashed var(--line-2)', padding: '6px 0' }}>
+    <div className="agent-row">
       <div
         onClick={() => setOpen(!open)}
         style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0 }}
@@ -112,29 +133,17 @@ export function ProcessPanel({
 
   return (
     <div style={{ marginBottom: 12 }}>
-      <div
-        onClick={() => setOpen(!open)}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, cursor: 'pointer',
-          padding: '6px 10px', background: 'rgba(57,230,255,0.07)', border: '1px solid var(--line-3)',
-          borderRadius: 0,
-        }}
-      >
+      <div className="process-head" onClick={() => setOpen(!open)}>
         {running ? <LoadingOutlined spin /> : <CheckCircleOutlined style={{ color: 'var(--green)' }} />}
-        <Text strong style={{ whiteSpace: 'nowrap' }}>执行过程</Text>
+        <span>执行过程</span>
         {steps.length > 0 && <Tag style={{ marginInlineEnd: 0 }}>计划 {doneSteps}/{steps.length}</Tag>}
         {agents.length > 0 && <Tag style={{ marginInlineEnd: 0 }}>智能体 {doneAgents}/{agents.length}</Tag>}
         <span style={{ flex: 1 }} />
         <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{open ? '收起' : '展开'}</Text>
-        <DownOutlined rotate={open ? 180 : 0} style={{ fontSize: 10, color: 'var(--tx-3)' }} />
+        <DownOutlined rotate={open ? 180 : 0} style={{ fontSize: 10 }} />
       </div>
       {open && (
-        <div
-          style={{
-            border: '1px solid var(--line-3)', borderTop: 'none', borderRadius: 0,
-            padding: '8px 12px', background: 'rgba(11,18,32,0.75)', maxHeight: '45vh', overflowY: 'auto',
-          }}
-        >
+        <div className="process-body">
           {steps.length > 0 && (
             <Steps
               direction="vertical"
@@ -164,10 +173,10 @@ export function ProcessPanel({
 /** 单条工具调用行（展开态）：状态图标 + 名称 + 结果摘要（超长可滚动） */
 function ToolCallRow({ call }: { call: ToolCallUi }) {
   return (
-    <div style={{ padding: '6px 0', borderTop: '1px dashed var(--line-2)' }}>
+    <div className="tool-row">
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
         {call.running ? (
-          <LoadingOutlined spin style={{ color: 'var(--cyan)' }} />
+          <LoadingOutlined spin style={{ color: 'var(--acc)' }} />
         ) : call.ok ? (
           <CheckCircleOutlined style={{ color: 'var(--green)' }} />
         ) : (
@@ -180,13 +189,7 @@ function ToolCallRow({ call }: { call: ToolCallUi }) {
         {call.running && <Text type="secondary" style={{ fontSize: 12 }}>执行中…</Text>}
       </div>
       {!call.running && (
-        <div
-          style={{
-            marginTop: 4, fontSize: 12, color: 'var(--tx-3)', whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
-            maxHeight: 160, overflowY: 'auto', padding: '6px 8px',
-            background: 'rgba(255,255,255,0.03)', border: '1px solid var(--line-2)',
-          }}
-        >
+        <div className="tool-result">
           {call.resultSummary || '（无输出）'}
         </div>
       )}
@@ -195,9 +198,9 @@ function ToolCallRow({ call }: { call: ToolCallUi }) {
 }
 
 /**
- * 工具调用块（参考 Claude Code 的 think 折叠）：始终折叠为一行（工具数 + 名称摘要，
- * 运行中在行内实时显示 spinner 与工具名），不自动展开/收起，仅手动点击切换展开，
- * 避免一轮内连续调用多个工具时反复展开收起造成界面闪烁。
+ * 工具调用块：折叠态为参考稿胶囊 chip 行（每工具一枚：执行中旋转 / 成功 / 失败，
+ * 超过 4 枚折叠为 +N），点击 chip 行展开逐条详情（结果摘要，超长可滚动）。
+ * 不自动展开/收起，仅手动点击切换，避免一轮内连续调用多个工具时界面闪烁。
  */
 function ToolCallsBlock({ calls }: { calls: ToolCallUi[] }) {
   const [open, setOpen] = useState(false)
@@ -205,36 +208,38 @@ function ToolCallsBlock({ calls }: { calls: ToolCallUi[] }) {
 
   if (calls.length === 0) return null
   const failedCount = calls.filter((c) => !c.running && !c.ok).length
+  const MAX_CHIPS = 4
+  const shown = calls.slice(0, MAX_CHIPS)
+  const hidden = calls.length - shown.length
 
   return (
-    <div style={{ marginTop: 8, borderTop: '1px dashed var(--line-2)' }}>
-      <div
-        onClick={() => setOpen(!open)}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0, padding: '6px 0' }}
-      >
-        {anyRunning ? (
-          <LoadingOutlined spin style={{ color: 'var(--cyan)' }} />
-        ) : (
-          <ToolOutlined style={{ color: failedCount > 0 ? 'var(--red)' : 'var(--tx-3)' }} />
-        )}
-        <Text style={{ fontSize: 12, color: 'var(--tx-2)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-          工具调用 · {calls.length} 个
-        </Text>
-        {!anyRunning && failedCount > 0 && (
-          <Tag color="red" style={{ marginInlineEnd: 0, flexShrink: 0 }}>{failedCount} 失败</Tag>
-        )}
-        <span
-          style={{
-            flex: 1, minWidth: 0, fontSize: 12, color: 'var(--tx-3)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}
-        >
-          {calls.map((c) => c.name).join(' · ')}
+    <div style={{ marginTop: 10 }}>
+      <div className="tools" onClick={() => setOpen(!open)} style={{ cursor: 'pointer' }}>
+        <span className="chip">
+          {anyRunning ? (
+            <LoadingOutlined spin style={{ fontSize: 12 }} />
+          ) : (
+            <ToolOutlined style={{ color: failedCount > 0 ? 'var(--red)' : undefined, fontSize: 12 }} />
+          )}
+          工具 · {calls.length}
         </span>
-        <DownOutlined rotate={open ? 180 : 0} style={{ fontSize: 10, color: 'var(--tx-3)', flexShrink: 0 }} />
+        {shown.map((c) =>
+          c.running ? (
+            <span key={c.callId} className="chip run">
+              <svg className="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7h-9" /><path d="M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></svg>
+              {c.name}
+            </span>
+          ) : c.ok ? (
+            <span key={c.callId} className="chip ok">{CHECK_ICON}{c.name}</span>
+          ) : (
+            <span key={c.callId} className="chip bad">{CROSS_ICON}{c.name}</span>
+          ),
+        )}
+        {hidden > 0 && <span className="chip">+{hidden}</span>}
+        <DownOutlined rotate={open ? 180 : 0} style={{ fontSize: 10, color: 'var(--tx-3)', alignSelf: 'center' }} />
       </div>
       {open && (
-        <div style={{ padding: '0 0 4px' }}>
+        <div style={{ padding: '2px 0 4px' }}>
           {calls.map((call) => (
             <ToolCallRow key={call.callId} call={call} />
           ))}
@@ -246,42 +251,52 @@ function ToolCallsBlock({ calls }: { calls: ToolCallUi[] }) {
 
 /**
  * 单条消息渲染：assistant 顺序为 思考过程 → 工具调用（折叠块）→ 回答正文，
- * 模型回答始终输出在工具调用下方。
+ * 模型回答始终输出在工具调用下方。参考稿气泡：头像 + 白卡片圆角气泡 + meta 等宽小字。
  */
 export function MessageBubble({ message }: { message: UiMessage }) {
   const isUser = message.role === 'user'
+  if (isUser) {
+    return (
+      <div className="msg user">
+        <div className="av">{USER_ICON}</div>
+        <div className="bubble">{message.content}</div>
+      </div>
+    )
+  }
   return (
-    <div style={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start', marginBottom: 16 }}>
-      <div style={{ maxWidth: '85%', minWidth: 120 }}>
-        {isUser ? (
-          <div style={{ background: 'var(--cyan)', color: '#04121c', padding: '8px 14px', borderRadius: 0, clipPath: 'var(--clip-sm)', whiteSpace: 'pre-wrap', fontWeight: 600 }}>
-            {message.content}
-          </div>
-        ) : (
-          <div style={{ background: 'var(--bg-2)', border: '1px solid var(--line-2)', padding: '8px 14px', borderRadius: 0, clipPath: 'var(--clip-sm)' }}>
-            {message.reasoning && (
-              <Collapse
-                ghost
-                size="small"
-                items={[{
-                  key: 'reasoning',
-                  label: <Text type="secondary" style={{ fontSize: 12 }}>🧠 思考过程</Text>,
-                  children: (
-                    <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
-                      {message.reasoning}
-                    </Text>
-                  ),
-                }]}
-              />
-            )}
-            {message.toolCalls.length > 0 && <ToolCallsBlock calls={message.toolCalls} />}
-            {message.content ? (
+    <div className="msg bot">
+      <div className="av">{BOT_ICON}</div>
+      <div className="body">
+        <div className="meta">M-0 主脑{fmtMsgTime(message.ts) && <> · {fmtMsgTime(message.ts)}</>}</div>
+        <div className="bubble">
+          {message.reasoning && (
+            <Collapse
+              ghost
+              size="small"
+              items={[{
+                key: 'reasoning',
+                label: <Text type="secondary" style={{ fontSize: 12 }}>🧠 思考过程</Text>,
+                children: (
+                  <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
+                    {message.reasoning}
+                  </Text>
+                ),
+              }]}
+            />
+          )}
+          {message.toolCalls.length > 0 && <ToolCallsBlock calls={message.toolCalls} />}
+          {message.content ? (
+            <div className="markdown-body">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-            ) : (
-              message.streaming && <Text type="secondary">思考中…</Text>
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            message.streaming && (
+              <div className="think" aria-label="思考中">
+                <span /><span /><span />
+              </div>
+            )
+          )}
+        </div>
       </div>
     </div>
   )
@@ -329,7 +344,7 @@ export function ConversationList({
         <div
           style={{
             textAlign: 'center', padding: '2px 0 10px', fontSize: 12,
-            color: 'var(--cyan)', opacity: 0.75, fontFamily: 'var(--font-mono)',
+            color: 'var(--acc)', opacity: 0.75, fontFamily: 'var(--font-mono)',
           }}
         >
           {compactNotice.note}

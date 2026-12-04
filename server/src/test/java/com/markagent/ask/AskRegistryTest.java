@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * AskRegistry / PendingAsk / AskUserTool 单测：
  * 登记表与应答幂等、取消只影响指定任务、removeByTask 清理，以及工具的无任务上下文报错、
- * 超时（中止/自动批准）、正常应答、取消唤醒、等待被中断路径。
+ * 超时（中止/自动批准）、正常应答、关闭唤醒、取消唤醒、等待被中断路径。
  * （AskUserTool 用包级构造器注入 no-op/捕获 Broadcaster，绕开 SseEmitterRegistry 重依赖。）
  */
 class AskRegistryTest {
@@ -131,6 +131,27 @@ class AskRegistryTest {
         assertFalse(p.cancel());
         assertFalse(p.isCancelled());
         assertEquals("同意", p.getAnswer());
+    }
+
+    @Test
+    void declineReleasesLatchAndMarksDeclined() throws Exception {
+        PendingAsk p = pending("ask_1", TASK);
+        asks.register(p);
+        assertTrue(asks.decline("ask_1"));
+        assertTrue(p.isDeclined());
+        assertFalse(p.isCancelled());
+        assertNull(p.getAnswer());
+        assertTrue(p.latch().await(1, TimeUnit.SECONDS));
+        // 已关闭再应答/再关闭：均幂等返回 false，不覆盖
+        assertFalse(p.answer("同意"));
+        assertFalse(asks.decline("ask_1"));
+        // 已关闭不出现在待决列表
+        assertEquals(0, asks.pendingOf(TASK).size());
+    }
+
+    @Test
+    void declineUnknownCallIdReturnsFalse() {
+        assertFalse(asks.decline("ask_missing"));
     }
 
     @Test
@@ -277,6 +298,24 @@ class AskRegistryTest {
         String out = tool.askUser("是否继续？", null, null);
         assertEquals("审批已取消（任务暂停或停止）", out);
         canceller.join(3000);
+        assertEquals(0, asks.size());
+    }
+
+    @Test
+    void declineWakesToolWithDeclinedMessage() throws Exception {
+        TaskIdContext.set(TASK);
+        AskUserTool tool = tool(asks, 120, false, (taskId, event) -> { });
+        Thread decliner = Thread.ofVirtual().start(() -> {
+            try {
+                String callId = awaitCallId(asks);
+                asks.decline(callId);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        String out = tool.askUser("是否继续？", null, null);
+        assertEquals("用户关闭了审批弹框，操作已中止；如需继续请重新发起", out);
+        decliner.join(3000);
         assertEquals(0, asks.size());
     }
 

@@ -4,6 +4,13 @@ import { ConfigProvider, App as AntApp, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
+// 自托管字体（npm 包内 woff2，构建时打进产物，无外部网络依赖）
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/500.css'
+import '@fontsource/inter/600.css'
+import '@fontsource/inter/700.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
 import App from './App'
 import './index.css'
 import { registerSW } from 'virtual:pwa-register'
@@ -13,66 +20,96 @@ registerSW({ immediate: true })
 
 dayjs.locale('zh-cn')
 
+// 设计语言：方向B AI-Native 极简光感（ui-sample-2b-light.html）
+// 米白底 + 中性色 + AI 紫单强调 + 极简 chrome + 内容优先
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ConfigProvider
       locale={zhCN}
       theme={{
-        algorithm: theme.darkAlgorithm,
+        algorithm: theme.defaultAlgorithm,
         token: {
-          colorPrimary: '#39e6ff',
-          colorInfo: '#39e6ff',
-          colorSuccess: '#2bffa8',
-          colorWarning: '#ffb340',
-          colorError: '#ff4d6a',
-          colorBgBase: '#05080f',
-          colorTextBase: '#d9f4ff',
-          borderRadius: 0,
+          colorPrimary: '#6366f1',
+          colorInfo: '#6366f1',
+          colorSuccess: '#10b981',
+          colorWarning: '#f59e0b',
+          colorError: '#ef4444',
+          colorLink: '#6366f1',
+          colorBgLayout: '#f6f7f9',
+          colorBgContainer: '#ffffff',
+          colorBgBase: '#ffffff',
+          colorTextBase: '#13151a',
+          colorText: '#13151a',
+          colorTextSecondary: '#5f646e',
+          colorTextTertiary: '#9aa0aa',
+          colorBorder: '#e7e9ee',
+          colorBorderSecondary: '#d9dce3',
+          borderRadius: 8,
+          borderRadiusLG: 12,
+          borderRadiusSM: 6,
+          controlHeight: 32,
+          boxShadow: '0 1px 2px rgba(16,24,40,.04)',
+          boxShadowSecondary: '0 4px 16px rgba(16,24,40,.08)',
           fontFamily:
-            "'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+            "'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
           fontFamilyCode: "'IBM Plex Mono', 'SF Mono', Consolas, monospace",
         },
         components: {
           Layout: {
-            headerBg: 'rgba(8,13,23,0.92)',
-            siderBg: 'rgba(8,13,23,0.95)',
-            bodyBg: 'transparent',
+            headerBg: '#ffffff',
+            siderBg: '#ffffff',
+            bodyBg: '#f6f7f9',
+            headerHeight: 53,
           },
           Menu: {
             itemBg: 'transparent',
-            itemColor: '#7e9bbd',
-            itemSelectedBg: 'rgba(57,230,255,0.12)',
-            itemSelectedColor: '#39e6ff',
-            itemHoverColor: '#d9f4ff',
+            itemColor: '#5f646e',
+            itemSelectedBg: '#eef0fe',
+            itemSelectedColor: '#4f46e5',
+            itemHoverBg: '#f1f2f6',
+            itemHoverColor: '#13151a',
+            itemBorderRadius: 8,
+            activeBarBorderWidth: 0,
           },
           Card: {
-            colorBgContainer: 'rgba(15,24,41,0.9)',
-            colorBorderSecondary: 'rgba(57,230,255,0.22)',
+            colorBgContainer: '#ffffff',
+            colorBorderSecondary: '#e7e9ee',
+            headerBg: '#ffffff',
           },
           Table: {
-            colorBgContainer: 'transparent',
-            headerBg: '#0f1829',
-            headerColor: '#7e9bbd',
-            borderColor: 'rgba(57,230,255,0.1)',
+            colorBgContainer: '#ffffff',
+            headerBg: '#fafbfc',
+            headerColor: '#9aa0aa',
+            borderColor: '#e7e9ee',
+            rowHoverBg: '#fafbfc',
           },
           Modal: {
-            contentBg: '#0f1829',
-            headerBg: '#0f1829',
+            contentBg: '#ffffff',
+            headerBg: '#ffffff',
+            borderRadiusLG: 16,
           },
           Drawer: {
-            colorBgElevated: '#0f1829',
+            colorBgElevated: '#ffffff',
           },
           Input: {
-            colorBgContainer: '#0b1220',
-            colorBorder: 'rgba(57,230,255,0.22)',
+            colorBgContainer: '#ffffff',
+            colorBorder: '#d9dce3',
+            activeShadow: '0 0 0 2px rgba(99,102,241,.12)',
           },
           Select: {
-            colorBgContainer: '#0b1220',
-            colorBgElevated: '#152238',
+            colorBgContainer: '#ffffff',
+            colorBgElevated: '#ffffff',
           },
           Tabs: {
-            inkBarColor: '#39e6ff',
-            itemSelectedColor: '#39e6ff',
+            inkBarColor: '#6366f1',
+            itemSelectedColor: '#4f46e5',
+          },
+          Tag: {
+            defaultBg: '#f1f2f6',
+            defaultColor: '#5f646e',
+          },
+          Tooltip: {
+            colorBgSpotlight: '#13151a',
           },
         },
       }}

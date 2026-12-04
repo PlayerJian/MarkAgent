@@ -17,12 +17,13 @@ import static com.markagent.cli.SseStreamRenderer.RED;
 import static com.markagent.cli.SseStreamRenderer.RESET;
 import static com.markagent.cli.SseStreamRenderer.YELLOW;
 
-/** 任务管理：list / show / resume / pause / stop / stream */
-@Command(name = "task", description = "任务管理（列表/详情/暂停/恢复/停止/流式订阅）",
+/** 任务管理：list / show / resume / pause / stop / stream / answer */
+@Command(name = "task", description = "任务管理（列表/详情/暂停/恢复/停止/流式订阅/人工审批应答）",
         mixinStandardHelpOptions = true,
         subcommands = {
                 TaskCommand.ListCmd.class, TaskCommand.ShowCmd.class, TaskCommand.ResumeCmd.class,
-                TaskCommand.PauseCmd.class, TaskCommand.StopCmd.class, TaskCommand.StreamCmd.class
+                TaskCommand.PauseCmd.class, TaskCommand.StopCmd.class, TaskCommand.StreamCmd.class,
+                TaskCommand.AnswerCmd.class
         })
 public class TaskCommand implements Callable<Integer> {
 
@@ -181,6 +182,33 @@ public class TaskCommand implements Callable<Integer> {
             ApiClient client = client(server);
             new SseStreamRenderer(raw).render(client.stream("/api/v1/tasks/" + id + "/stream"));
             System.out.println();
+            return 0;
+        }
+    }
+
+    /** 应答人工审批（callId/选项从 stream 输出的 ASK_USER 提示获取；answer 可为选项原文或自定义文本） */
+    @Command(name = "answer", description = "应答任务的人工审批（ask_user）", mixinStandardHelpOptions = true)
+    static class AnswerCmd implements Callable<Integer> {
+        @Option(names = {"-s", "--server"}, description = "服务地址（默认 ${DEFAULT-VALUE}）")
+        String server;
+
+        @Parameters(index = "0", description = "任务 ID")
+        String taskId;
+
+        @Parameters(index = "1", description = "审批 callId（stream 输出中给出）")
+        String callId;
+
+        @Parameters(index = "2", description = "应答内容：选项原文或自定义文本")
+        String answer;
+
+        @Override
+        public Integer call() {
+            if (callId == null || callId.isBlank() || answer == null || answer.isBlank()) {
+                throw new CliException("用法: markagent task answer <任务ID> <callId> <选项或自定义文本>");
+            }
+            client(server).post("/api/v1/tasks/" + requireId(taskId) + "/asks/" + callId + "/respond",
+                    java.util.Map.of("answer", answer));
+            System.out.println(GREEN + "✓ 已应答: " + answer + RESET);
             return 0;
         }
     }
